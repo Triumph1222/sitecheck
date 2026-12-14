@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Check a static website folder for broken links and common mistakes before publishing.">
+  <title>SiteCheck</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 44rem; margin: 0 auto; padding: 2rem 1rem; line-height: 1.5; }
+    .pick { border: 2px dashed currentColor; border-radius: 0.5rem; padding: 1.5rem; }
+    h2 { font-size: 1rem; margin: 1.5rem 0 0.25rem; overflow-wrap: anywhere; }
+    li { overflow-wrap: anywhere; }
+    .error { color: #c62828; }
+    .warning { color: #a66300; }
+  </style>
+</head>
+<body>
+  <h1>SiteCheck</h1>
+  <p>Find broken links, missing images and common mistakes before you publish a
+  static website. Your files are read in this browser and are not uploaded.</p>
+  <div class="pick">
+    <label for="folder">Choose your website folder</label><br>
+    <input id="folder" type="file" webkitdirectory multiple>
+  </div>
+  <p id="summary" role="status"></p>
+  <div id="results"></div>
+
+  <script src="checker.js"></script>
+  <script>
+    "use strict";
+    const summary = document.getElementById("summary");
+    const results = document.getElementById("results");
+
+    async function readFolder(list) {
+      const files = new Map();
+      for (const file of list) {
+        const path = file.webkitRelativePath.split("/").slice(1).join("/");
+        if (/(^|\/)(\.git|node_modules)\//.test(path)) continue;
+        files.set(path, /\.html?$/i.test(path) ? await file.text() : null);
+      }
+      return files;
+    }
+
+    function add(parent, tag, text, className) {
+      const element = document.createElement(tag);
+      element.textContent = text;
+      if (className) element.className = className;
+      parent.append(element);
+      return element;
+    }
+
+    function show(report) {
+      results.replaceChildren();
+      const errors = report.problems.filter((p) => p.level === "error").length;
+      summary.textContent = report.pages === 0
+        ? "No HTML pages found in that folder."
+        : `Checked ${report.pages} page(s): ${errors} error(s), ${report.problems.length - errors} warning(s).`;
+
+      let page, list;
+      for (const problem of report.problems) {
+        if (problem.page !== page) {
+          page = problem.page;
+          add(results, "h2", page);
+          list = add(results, "ul", "");
+        }
+        add(list, "li", `${problem.level}: ${problem.message}`, problem.level);
+      }
+    }
+
+    document.getElementById("folder").addEventListener("change", async (event) => {
+      results.replaceChildren();
+      summary.textContent = "Checking...";
+      try {
+        show(checkSite(await readFolder(event.target.files)));
+      } catch (error) {
+        summary.textContent = "Could not check that folder: " + error.message;
+      }
+    });
+  </script>
+</body>
+</html>
